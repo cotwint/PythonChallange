@@ -22,7 +22,18 @@ dev = [
     "pyinstaller>=6.0.0",
 ]
 
+[tool.uv]
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = "test_*.py"
 addopts = "-v"
+
+[tool.hatch.build.targets.wheel]
+packages = [
+    "src/communication",
+    "src/ui",
+]
