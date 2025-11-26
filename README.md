@@ -54,8 +54,3 @@ uv run pyinstaller --noconfirm --onedir --windowed --clean --name "PythonChallen
 
 打包完成后，可执行文件将位于 `dist/PythonChallengeApp/` 目录下。
 
-## 发布
-
-构建生成的 `dist/` 目录和 `build/` 目录已被 `.gitignore` 忽略，**不应**提交到 Git 仓库。
-
-如果你想分享你的应用程序，请将 `dist/PythonChallengeApp` 文件夹压缩，并在 GitHub 仓库的 **Releases** 页面创建一个新版本并上传该压缩包。
