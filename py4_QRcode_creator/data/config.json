@@ -1,0 +1,12 @@
+{
+  "theme": "light",
+  "default_output_dir": "./output",
+  "default_format": "PNG",
+  "default_error_correction": "M",
+  "default_box_size": 10,
+  "default_border": 4,
+  "history_enabled": true,
+  "max_history_items": 100,
+  "window_width": 1000,
+  "window_height": 700
+}
