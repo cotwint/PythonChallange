@@ -89,7 +89,7 @@ def apply_style(qr_image: Image.Image, style: QRStyle) -> Image.Image:
             elif style == QRStyle.CIRCLE:
                 draw.ellipse(bbox, fill=pixel)
 
-    return styled.resize(qr.size, Image.NEAREST)
+    return styled.resize(qr.size, Image.Resampling.NEAREST)
 
 
 def apply_gradient(

@@ -11,10 +11,8 @@ try:  # optional dependency wrappers for lint friendliness
 except ImportError:  # pragma: no cover
     ImageGrab = None  # type: ignore
 
-try:
-    from pyzbar.pyzbar import decode as zbar_decode
-except ImportError:  # pragma: no cover
-    zbar_decode = None  # type: ignore
+import cv2
+import numpy as np
 
 
 @dataclass
@@ -23,15 +21,15 @@ class DecodedResult:
     type: str
 
 
-def _ensure_decoder() -> None:
-    if zbar_decode is None:
-        raise RuntimeError("pyzbar is not installed or zbar shared library missing")
-
-
 def decode_from_image(image: Image.Image) -> list[DecodedResult]:
-    _ensure_decoder()
-    results = zbar_decode(image)
-    return [DecodedResult(data=res.data.decode("utf-8"), type=res.type) for res in results]
+    # 将 PIL Image 转为 OpenCV 格式
+    img = np.array(image.convert('RGB'))
+    img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+    detector = cv2.QRCodeDetector()
+    data, points, _ = detector.detectAndDecode(img)
+    if data:
+        return [DecodedResult(data=data, type="QRCODE")]
+    return []
 
 
 def decode_from_file(image_path: str | Path) -> list[DecodedResult]:

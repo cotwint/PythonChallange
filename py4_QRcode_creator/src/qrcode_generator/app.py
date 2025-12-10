@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 import customtkinter as ctk
-from tkinter import filedialog, messagebox
+from tkinter import colorchooser, filedialog, messagebox
 from PIL import Image, ImageTk
 
 from .beautify import QRStyle, GradientType, add_logo, apply_gradient, apply_style
@@ -19,6 +19,25 @@ from .utils import copy_to_clipboard, ensure_dir, generate_id
 
 THEME_CHOICES = {"浅色模式": "light", "深色模式": "dark"}
 DEFAULT_QR_SIZE = 512
+HEADER_FONT = ("Microsoft YaHei UI", 16, "bold")
+SUBHEADER_FONT = ("Microsoft YaHei UI", 13, "bold")
+NORMAL_FONT = ("Microsoft YaHei UI", 12)
+SMALL_FONT = ("Microsoft YaHei UI", 11)
+
+COLOR_PRESETS = [
+    "#000000",
+    "#1D3557",
+    "#457B9D",
+    "#2A9D8F",
+    "#E76F51",
+    "#F4A261",
+    "#E9C46A",
+    "#F1FAEE",
+    "#FFFFFF",
+    "#8ECAE6",
+    "#8338EC",
+    "#FF006E",
+]
 
 
 class QRCodeApp(ctk.CTk):
@@ -43,6 +62,8 @@ class QRCodeApp(ctk.CTk):
         self.qr_size_var = ctk.IntVar(value=DEFAULT_QR_SIZE)
         self.qr_size_text = ctk.StringVar(value=f"{DEFAULT_QR_SIZE} 像素")
         self.theme_display_var = ctk.StringVar(value=self._theme_label(self.theme_value))
+        self.fill_color_var = ctk.StringVar(value="#000000")
+        self.back_color_var = ctk.StringVar(value="#FFFFFF")
 
         self._build_layout()
         self._bind_shortcuts()
@@ -60,154 +81,236 @@ class QRCodeApp(ctk.CTk):
         self._build_settings_tab()
 
     def _build_generate_tab(self) -> None:
+        # Initialize variables that were previously attached to widgets
+        self.template_var = ctk.StringVar(value=TemplateType.URL.value)
+        self.box_size_var = ctk.IntVar(value=self.app_config.default_box_size)
+
         tab = self.tabview.add("生成")
-        tab.columnconfigure(0, weight=2)
-        tab.columnconfigure(1, weight=1)
+        tab.columnconfigure(0, weight=2)  # Input
+        tab.columnconfigure(1, weight=3)  # Settings
+        tab.columnconfigure(2, weight=4)  # Preview (Larger)
         tab.rowconfigure(0, weight=1)
 
-        # left input area
-        input_frame = ctk.CTkFrame(tab)
+        # === Left: Input Area ===
+        input_frame = ctk.CTkFrame(tab, fg_color="transparent")
         input_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 10), pady=10)
         input_frame.columnconfigure(0, weight=1)
+        input_frame.rowconfigure(1, weight=1)
 
-        ctk.CTkLabel(input_frame, text="信息类型（选择需要编码的内容）").grid(row=0, column=0, sticky="w", padx=10, pady=(10, 0))
-        self.template_var = ctk.StringVar(value=TemplateType.URL.value)
-        template_menu = ctk.CTkOptionMenu(
-            input_frame,
-            values=[t.value for t in TemplateType],
-            variable=self.template_var,
-            command=lambda _: self._handle_template_change(),
-        )
-        template_menu.grid(row=1, column=0, sticky="ew", padx=10, pady=5)
+        # 1. Quick Templates (Moved to top)
+        ctk.CTkLabel(input_frame, text="快速模板", font=SUBHEADER_FONT).grid(row=0, column=0, sticky="w", padx=5, pady=(0, 5))
+        shortcuts_frame = ctk.CTkFrame(input_frame, fg_color="transparent")
+        shortcuts_frame.grid(row=1, column=0, sticky="new", padx=0, pady=(0, 10))
+        shortcuts_frame.columnconfigure((0, 1), weight=1)
 
-        ctk.CTkLabel(input_frame, text="在下方输入/粘贴文字、链接或联系方式").grid(row=2, column=0, sticky="w", padx=10)
-        self.data_text = ctk.CTkTextbox(input_frame, height=220)
-        self.data_text.grid(row=3, column=0, sticky="nsew", padx=10, pady=5)
-        self.data_text.insert("1.0", "https://example.com")
-
-        ctk.CTkLabel(input_frame, text="常用模板快捷填充（单击即可套用）").grid(row=4, column=0, sticky="w", padx=10)
-        shortcuts_frame = ctk.CTkFrame(input_frame)
-        shortcuts_frame.grid(row=5, column=0, sticky="ew", padx=10, pady=(5, 10))
         for idx, template in enumerate(TemplateType):
             btn = ctk.CTkButton(
                 shortcuts_frame,
                 text=template.value,
-                width=90,
+                font=SMALL_FONT,
+                height=32,
+                fg_color="transparent",
+                border_width=1,
+                text_color=("gray10", "gray90"),
                 command=lambda tt=template: self._insert_template(tt),
             )
-            btn.grid(row=idx // 3, column=idx % 3, padx=5, pady=5, sticky="ew")
+            btn.grid(row=idx // 2, column=idx % 2, padx=3, pady=3, sticky="ew")
 
-        # settings frame
-        settings_frame = ctk.CTkFrame(tab)
-        settings_frame.grid(row=0, column=1, sticky="nsew", pady=10)
-        settings_frame.columnconfigure(0, weight=1)
+        # 2. Content Input
+        ctk.CTkLabel(input_frame, text="内容输入", font=SUBHEADER_FONT).grid(row=2, column=0, sticky="w", padx=5, pady=(10, 5))
+        self.data_text = ctk.CTkTextbox(input_frame, font=NORMAL_FONT, wrap="word")
+        self.data_text.grid(row=3, column=0, sticky="nsew", padx=0, pady=0)
+        self.data_text.insert("1.0", "https://example.com")
 
-        ctk.CTkLabel(settings_frame, text="纠错等级（越高越耐污损）").grid(row=0, column=0, sticky="w", padx=10, pady=(10, 0))
+        # === Middle: Settings Area (Compact, No Scroll) ===
+        settings_frame = ctk.CTkFrame(tab, fg_color="transparent") # Removed ScrollableFrame
+        settings_frame.grid(row=0, column=1, sticky="nsew", pady=10, padx=10)
+        settings_frame.columnconfigure((0, 1), weight=1)
+
+        # Group 1: Basic Style
+        ctk.CTkLabel(settings_frame, text="样式设置", font=SUBHEADER_FONT).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        
+        # Row 1: Error Correction & Style
+        ctk.CTkLabel(settings_frame, text="纠错等级", font=SMALL_FONT).grid(row=1, column=0, sticky="w", padx=5)
+        ctk.CTkLabel(settings_frame, text="点阵样式", font=SMALL_FONT).grid(row=1, column=1, sticky="w", padx=5)
+        
         self.error_correction_var = ctk.StringVar(value=self.app_config.default_error_correction)
         ctk.CTkOptionMenu(
             settings_frame,
             values=[ec.value for ec in ErrorCorrection],
             variable=self.error_correction_var,
-        ).grid(row=1, column=0, sticky="ew", padx=10, pady=5)
-
-        ctk.CTkLabel(settings_frame, text="模块大小（控制二维码方块粗细）").grid(row=2, column=0, sticky="w", padx=10)
-        self.box_size_var = ctk.IntVar(value=self.app_config.default_box_size)
-        ctk.CTkSlider(settings_frame, from_=2, to=20, number_of_steps=18, variable=self.box_size_var).grid(
-            row=3, column=0, sticky="ew", padx=10, pady=5
-        )
-
-        ctk.CTkLabel(settings_frame, text="二维码尺寸（导出像素）").grid(row=4, column=0, sticky="w", padx=10)
-        ctk.CTkSlider(
-            settings_frame,
-            from_=256,
-            to=1024,
-            number_of_steps=24,
-            variable=self.qr_size_var,
-            command=lambda _: self._update_size_display(),
-        ).grid(row=5, column=0, sticky="ew", padx=10, pady=5)
-        ctk.CTkLabel(settings_frame, textvariable=self.qr_size_text).grid(row=6, column=0, sticky="w", padx=10)
-
-        color_frame = ctk.CTkFrame(settings_frame)
-        color_frame.grid(row=7, column=0, sticky="ew", padx=10, pady=5)
-        color_frame.columnconfigure(1, weight=1)
-        ctk.CTkLabel(color_frame, text="前景色（二维码颜色）").grid(row=0, column=0, padx=5, pady=5)
-        self.fill_entry = ctk.CTkEntry(color_frame)
-        self.fill_entry.insert(0, "#000000")
-        self.fill_entry.grid(row=0, column=1, padx=5, pady=5, sticky="ew")
-        ctk.CTkLabel(color_frame, text="背景色").grid(row=1, column=0, padx=5, pady=5)
-        self.back_entry = ctk.CTkEntry(color_frame)
-        self.back_entry.insert(0, "#FFFFFF")
-        self.back_entry.grid(row=1, column=1, padx=5, pady=5, sticky="ew")
+            font=SMALL_FONT,
+            height=28
+        ).grid(row=2, column=0, sticky="ew", padx=5, pady=(0, 10))
 
         self.style_var = ctk.StringVar(value=QRStyle.SQUARE.value)
-        ctk.CTkLabel(settings_frame, text="点阵样式（柔和/圆点更易美化）").grid(row=8, column=0, sticky="w", padx=10)
         ctk.CTkOptionMenu(
             settings_frame,
             values=[style.value for style in QRStyle],
             variable=self.style_var,
-        ).grid(row=9, column=0, sticky="ew", padx=10, pady=5)
+            font=SMALL_FONT,
+            height=28
+        ).grid(row=2, column=1, sticky="ew", padx=5, pady=(0, 10))
 
-        gradient_frame = ctk.CTkFrame(settings_frame)
-        gradient_frame.grid(row=10, column=0, sticky="ew", padx=10, pady=5)
+        # Row 2: Size
+        ctk.CTkLabel(settings_frame, text="导出尺寸", font=SMALL_FONT).grid(row=3, column=0, sticky="w", padx=5)
+        ctk.CTkLabel(settings_frame, textvariable=self.qr_size_text, font=SMALL_FONT, text_color="gray").grid(row=3, column=1, sticky="e", padx=5)
+        ctk.CTkSlider(
+            settings_frame,
+            from_=256,
+            to=2048, # Increased max size
+            number_of_steps=32,
+            variable=self.qr_size_var,
+            command=lambda _: self._update_size_display(),
+        ).grid(row=4, column=0, columnspan=2, sticky="ew", padx=5, pady=(0, 15))
+
+        # Row 3: Colors (Side by Side)
+        ctk.CTkLabel(settings_frame, text="色彩配置", font=SUBHEADER_FONT).grid(row=5, column=0, columnspan=2, sticky="w", pady=(5, 5))
+        
+        color_container = ctk.CTkFrame(settings_frame, fg_color="transparent")
+        color_container.grid(row=6, column=0, columnspan=2, sticky="ew")
+        color_container.columnconfigure((0, 1), weight=1)
+        
+        self._build_compact_color_selector(color_container, "前景色", self.fill_color_var, 0, 0)
+        self._build_compact_color_selector(color_container, "背景色", self.back_color_var, 0, 1)
+
+        # Row 4: Advanced (Gradient & Logo)
+        ctk.CTkLabel(settings_frame, text="高级选项", font=SUBHEADER_FONT).grid(row=7, column=0, columnspan=2, sticky="w", pady=(15, 5))
+        
+        adv_frame = ctk.CTkFrame(settings_frame, fg_color="transparent")
+        adv_frame.grid(row=8, column=0, columnspan=2, sticky="ew")
+        adv_frame.columnconfigure(1, weight=1)
+
+        # Gradient
         self.gradient_switch = ctk.BooleanVar(value=False)
-        ctk.CTkSwitch(gradient_frame, text="启用渐变填充", variable=self.gradient_switch).grid(row=0, column=0, padx=5, pady=5)
+        ctk.CTkSwitch(adv_frame, text="渐变", variable=self.gradient_switch, font=NORMAL_FONT, width=60).grid(row=0, column=0, padx=5, pady=5)
+        
+        grad_opts = ctk.CTkFrame(adv_frame, fg_color="transparent")
+        grad_opts.grid(row=0, column=1, sticky="ew")
+        grad_opts.columnconfigure(0, weight=1)
+        
         self.gradient_type_var = ctk.StringVar(value=GradientType.LINEAR.value)
-        ctk.CTkOptionMenu(
-            gradient_frame,
-            values=[g.value for g in GradientType],
-            variable=self.gradient_type_var,
-        ).grid(row=0, column=1, padx=5, pady=5)
-        self.gradient_colors_entry = ctk.CTkEntry(
-            gradient_frame,
-            placeholder_text="#000000,#FF0000（至少两种颜色）",
-        )
-        self.gradient_colors_entry.grid(row=1, column=0, columnspan=2, sticky="ew", padx=5, pady=5)
+        ctk.CTkOptionMenu(grad_opts, values=[g.value for g in GradientType], variable=self.gradient_type_var, font=SMALL_FONT, width=80, height=24).pack(side="right", padx=2)
+        self.gradient_colors_entry = ctk.CTkEntry(grad_opts, placeholder_text="#000,#F00", font=SMALL_FONT, height=24)
+        self.gradient_colors_entry.pack(side="left", fill="x", expand=True, padx=2)
 
-        logo_frame = ctk.CTkFrame(settings_frame)
-        logo_frame.grid(row=11, column=0, sticky="ew", padx=10, pady=5)
-        ctk.CTkButton(logo_frame, text="选择 Logo 图片", command=self._choose_logo).grid(row=0, column=0, padx=5, pady=5)
-        self.logo_label = ctk.CTkLabel(logo_frame, text="未选择图片")
-        self.logo_label.grid(row=0, column=1, padx=5, pady=5)
+        # Logo
+        ctk.CTkButton(adv_frame, text="Logo", command=self._choose_logo, font=SMALL_FONT, width=60, height=24).grid(row=1, column=0, padx=5, pady=5)
+        self.logo_label = ctk.CTkLabel(adv_frame, text="未选择", font=SMALL_FONT, text_color="gray", anchor="w")
+        self.logo_label.grid(row=1, column=1, sticky="ew", padx=5)
 
-        button_frame = ctk.CTkFrame(settings_frame)
-        button_frame.grid(row=12, column=0, sticky="ew", padx=10, pady=10)
-        ctk.CTkButton(button_frame, text="🔄 生成二维码", command=self.generate_qr).grid(row=0, column=0, padx=5, pady=5, sticky="ew")
-        ctk.CTkButton(button_frame, text="💾 保存图片", command=self.save_qr).grid(row=0, column=1, padx=5, pady=5, sticky="ew")
-        ctk.CTkButton(button_frame, text="📋 复制文字内容", command=self.copy_payload).grid(row=1, column=0, columnspan=2, padx=5, pady=5, sticky="ew")
+        # Row 5: Actions
+        action_frame = ctk.CTkFrame(settings_frame, fg_color="transparent")
+        action_frame.grid(row=9, column=0, columnspan=2, sticky="ew", pady=(20, 0))
+        action_frame.columnconfigure(0, weight=1)
+        
+        ctk.CTkButton(action_frame, text="✨ 生成二维码", command=self.generate_qr, font=HEADER_FONT, height=50).grid(row=0, column=0, columnspan=2, sticky="ew", pady=5)
+        ctk.CTkButton(action_frame, text="💾 保存", command=self.save_qr, font=NORMAL_FONT, width=100).grid(row=1, column=0, sticky="ew", padx=(0, 5), pady=5)
+        ctk.CTkButton(action_frame, text="📋 复制", command=self.copy_payload, font=NORMAL_FONT, width=100).grid(row=1, column=1, sticky="ew", padx=(5, 0), pady=5)
 
-        # preview area
-        preview_frame = ctk.CTkFrame(tab)
+        # === Right: Preview Area (Large) ===
+        preview_frame = ctk.CTkFrame(tab, fg_color="transparent")
         preview_frame.grid(row=0, column=2, sticky="nsew", padx=(10, 0), pady=10)
         preview_frame.columnconfigure(0, weight=1)
         preview_frame.rowconfigure(0, weight=1)
 
-        self.preview_label = ctk.CTkLabel(preview_frame, text="二维码实时预览")
-        self.preview_label.grid(row=0, column=0, padx=10, pady=10)
+        self.preview_label = ctk.CTkLabel(preview_frame, text="预览区域", font=HEADER_FONT, text_color="gray")
+        self.preview_label.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
 
-        self.info_label = ctk.CTkLabel(preview_frame, text="尺寸: 0x0 | 字符数: 0")
+        self.info_label = ctk.CTkLabel(preview_frame, text="", font=SMALL_FONT)
         self.info_label.grid(row=1, column=0, padx=10, pady=5)
         self._update_size_display()
+
+    def _build_compact_color_selector(self, parent, label, var, row, col):
+        frame = ctk.CTkFrame(parent, fg_color="transparent")
+        frame.grid(row=row, column=col, sticky="nsew", padx=5, pady=5)
+        
+        header = ctk.CTkFrame(frame, fg_color="transparent")
+        header.pack(fill="x")
+        ctk.CTkLabel(header, text=label, font=SMALL_FONT).pack(side="left")
+        ctk.CTkButton(header, text="🎨", width=24, height=24, font=SMALL_FONT, fg_color="transparent", border_width=1, 
+                      command=lambda: self._open_color_dialog(var)).pack(side="right")
+        
+        ctk.CTkEntry(frame, textvariable=var, font=SMALL_FONT, height=26).pack(fill="x", pady=(2, 0))
+
+    def _build_color_selector(
+        self,
+        parent: ctk.CTkFrame,
+        label: str,
+        color_var: ctk.StringVar,
+        row: int,
+    ) -> None:
+        section = ctk.CTkFrame(parent, fg_color="transparent")
+        section.grid(row=row, column=0, sticky="ew", pady=5)
+        section.columnconfigure(0, weight=1)
+
+        header = ctk.CTkFrame(section, fg_color="transparent")
+        header.grid(row=0, column=0, sticky="ew", padx=0, pady=(0, 5))
+        header.columnconfigure(0, weight=1)
+        ctk.CTkLabel(header, text=label, font=SMALL_FONT).grid(row=0, column=0, sticky="w")
+        ctk.CTkButton(
+            header,
+            text="🎨",
+            width=30,
+            height=24,
+            font=SMALL_FONT,
+            fg_color="transparent",
+            text_color=("gray10", "gray90"),
+            hover_color=("gray80", "gray30"),
+            command=lambda: self._open_color_dialog(color_var),
+        ).grid(row=0, column=1, sticky="e")
+
+        entry = ctk.CTkEntry(section, textvariable=color_var, font=SMALL_FONT, height=28)
+        entry.grid(row=1, column=0, sticky="ew", padx=0, pady=2)
+
+        palette_frame = ctk.CTkFrame(section, fg_color="transparent")
+        palette_frame.grid(row=2, column=0, sticky="ew", padx=0, pady=(2, 0))
+        for idx, color_hex in enumerate(COLOR_PRESETS):
+            btn = ctk.CTkButton(
+                palette_frame,
+                text="",
+                width=20,
+                height=20,
+                fg_color=color_hex,
+                hover_color=color_hex,
+                corner_radius=10,
+                command=lambda c=color_hex: color_var.set(c.upper()),
+            )
+            btn.grid(row=idx // 6, column=idx % 6, padx=2, pady=2)
+
+    def _open_color_dialog(self, target_var: ctk.StringVar) -> None:
+        _, hex_color = colorchooser.askcolor(color=target_var.get() or "#000000")
+        if hex_color:
+            target_var.set(hex_color.upper())
 
     def _build_decode_tab(self) -> None:
         tab = self.tabview.add("解码")
         tab.columnconfigure(0, weight=1)
         tab.columnconfigure(1, weight=1)
+        tab.rowconfigure(0, weight=1)
 
         button_frame = ctk.CTkFrame(tab)
-        button_frame.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
-        ctk.CTkLabel(button_frame, text="选择任意方式导入二维码图片").pack(fill="x", padx=10, pady=(10, 0))
-        ctk.CTkButton(button_frame, text="📁 从电脑选择图片", command=self._decode_from_file).pack(fill="x", padx=10, pady=10)
-        ctk.CTkButton(button_frame, text="📋 从剪贴板读取", command=self._decode_from_clipboard).pack(fill="x", padx=10, pady=10)
-        ctk.CTkLabel(button_frame, text="提示：也可以直接拖拽图片到主窗口", wraplength=220).pack(fill="x", padx=10, pady=(0, 10))
+        button_frame.grid(row=0, column=0, sticky="nsew", padx=20, pady=20)
+        button_frame.columnconfigure(0, weight=1)
+        button_frame.rowconfigure((1, 2), weight=0)
+
+        ctk.CTkLabel(button_frame, text="导入图片", font=HEADER_FONT).pack(pady=(30, 20))
+
+        ctk.CTkButton(button_frame, text="📁 选择文件", command=self._decode_from_file, font=SUBHEADER_FONT, height=50).pack(fill="x", padx=30, pady=10)
+        ctk.CTkButton(button_frame, text="📋 粘贴剪贴板", command=self._decode_from_clipboard, font=SUBHEADER_FONT, height=50, fg_color="transparent", border_width=2, text_color=("gray10", "gray90")).pack(fill="x", padx=30, pady=10)
+
+        ctk.CTkLabel(button_frame, text="支持拖拽图片到窗口", font=SMALL_FONT, text_color="gray").pack(pady=(20, 10))
 
         result_frame = ctk.CTkFrame(tab)
-        result_frame.grid(row=0, column=1, sticky="nsew", padx=10, pady=10)
+        result_frame.grid(row=0, column=1, sticky="nsew", padx=20, pady=20)
         result_frame.columnconfigure(0, weight=1)
-        ctk.CTkLabel(result_frame, text="解码结果（识别成功后可复制使用）").grid(row=0, column=0, padx=10, pady=5, sticky="w")
-        self.decode_text = ctk.CTkTextbox(result_frame, height=260)
-        self.decode_text.grid(row=1, column=0, sticky="nsew", padx=10, pady=5)
-        ctk.CTkLabel(result_frame, text="小提示：若结果为空，请更换清晰图片重试。", text_color="gray").grid(
-            row=2, column=0, padx=10, pady=(0, 5), sticky="w"
+        result_frame.rowconfigure(1, weight=1)
+
+        ctk.CTkLabel(result_frame, text="识别结果", font=SUBHEADER_FONT).grid(row=0, column=0, padx=15, pady=15, sticky="w")
+        self.decode_text = ctk.CTkTextbox(result_frame, font=NORMAL_FONT, wrap="word")
+        self.decode_text.grid(row=1, column=0, sticky="nsew", padx=15, pady=(0, 15))
+        ctk.CTkLabel(result_frame, text="小提示：若结果为空，请更换清晰图片重试。", text_color="gray", font=SMALL_FONT).grid(
+            row=2, column=0, padx=15, pady=(0, 5), sticky="w"
         )
 
     def _build_history_tab(self) -> None:
@@ -215,14 +318,17 @@ class QRCodeApp(ctk.CTk):
         tab.columnconfigure(0, weight=1)
         tab.rowconfigure(1, weight=1)
 
-        top_frame = ctk.CTkFrame(tab)
+        top_frame = ctk.CTkFrame(tab, fg_color="transparent")
         top_frame.grid(row=0, column=0, sticky="ew", padx=10, pady=10)
-        ctk.CTkLabel(top_frame, text="搜索关键字").grid(row=0, column=0, padx=5)
+        top_frame.columnconfigure(1, weight=1)
+
+        ctk.CTkLabel(top_frame, text="🔍", font=NORMAL_FONT).grid(row=0, column=0, padx=(5, 0))
         self.history_search_var = ctk.StringVar()
-        search_entry = ctk.CTkEntry(top_frame, textvariable=self.history_search_var)
-        search_entry.grid(row=0, column=1, padx=5, pady=5, sticky="ew")
+        search_entry = ctk.CTkEntry(top_frame, textvariable=self.history_search_var, placeholder_text="搜索历史记录...", font=NORMAL_FONT)
+        search_entry.grid(row=0, column=1, padx=10, pady=5, sticky="ew")
         search_entry.bind("<Return>", lambda _: self.refresh_history())
-        ctk.CTkButton(top_frame, text="🗑 清空所有", command=self._clear_history).grid(row=0, column=2, padx=5)
+
+        ctk.CTkButton(top_frame, text="清空", command=self._clear_history, font=SMALL_FONT, width=60, fg_color="firebrick").grid(row=0, column=2, padx=5)
 
         self.history_container = ctk.CTkScrollableFrame(tab)
         self.history_container.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
@@ -232,23 +338,31 @@ class QRCodeApp(ctk.CTk):
         tab = self.tabview.add("设置")
         tab.columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(tab, text="界面主题").grid(row=0, column=0, padx=10, pady=5, sticky="w")
+        container = ctk.CTkFrame(tab, fg_color="transparent")
+        container.pack(fill="both", expand=True, padx=40, pady=40)
+        container.columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(container, text="全局设置", font=HEADER_FONT).grid(row=0, column=0, sticky="w", pady=(0, 20))
+
+        ctk.CTkLabel(container, text="界面主题", font=SUBHEADER_FONT).grid(row=1, column=0, sticky="w", pady=(10, 5))
         ctk.CTkOptionMenu(
-            tab,
+            container,
             values=list(THEME_CHOICES.keys()),
             variable=self.theme_display_var,
             command=self._on_theme_choice,
-        ).grid(row=1, column=0, padx=10, pady=5, sticky="ew")
+            font=NORMAL_FONT
+        ).grid(row=2, column=0, sticky="ew", pady=5)
 
-        ctk.CTkLabel(tab, text="二维码默认保存位置").grid(row=2, column=0, padx=10, pady=5, sticky="w")
+        ctk.CTkLabel(container, text="默认保存位置", font=SUBHEADER_FONT).grid(row=3, column=0, sticky="w", pady=(20, 5))
         self.output_dir_var = ctk.StringVar(value=self.app_config.default_output_dir)
-        output_frame = ctk.CTkFrame(tab)
-        output_frame.grid(row=3, column=0, padx=10, pady=5, sticky="ew")
+        output_frame = ctk.CTkFrame(container, fg_color="transparent")
+        output_frame.grid(row=4, column=0, sticky="ew", pady=5)
         output_frame.columnconfigure(0, weight=1)
-        ctk.CTkEntry(output_frame, textvariable=self.output_dir_var).grid(row=0, column=0, padx=5, pady=5, sticky="ew")
-        ctk.CTkButton(output_frame, text="浏览", command=self._choose_output_dir).grid(row=0, column=1, padx=5, pady=5)
 
-        ctk.CTkButton(tab, text="保存设置", command=self._save_settings).grid(row=4, column=0, padx=10, pady=15, sticky="ew")
+        ctk.CTkEntry(output_frame, textvariable=self.output_dir_var, font=NORMAL_FONT).grid(row=0, column=0, sticky="ew", padx=(0, 10))
+        ctk.CTkButton(output_frame, text="📂", width=40, command=self._choose_output_dir).grid(row=0, column=1)
+
+        ctk.CTkButton(container, text="保存并应用", command=self._save_settings, font=SUBHEADER_FONT, height=40).grid(row=5, column=0, pady=40, sticky="ew")
 
     # endregion
 
@@ -346,8 +460,8 @@ class QRCodeApp(ctk.CTk):
             error_correction=ErrorCorrection(self.error_correction_var.get()),
             box_size=self.box_size_var.get(),
             border=self.app_config.default_border,
-            fill_color=self.fill_entry.get() or "#000000",
-            back_color=self.back_entry.get() or "#FFFFFF",
+            fill_color=self.fill_color_var.get() or "#000000",
+            back_color=self.back_color_var.get() or "#FFFFFF",
         )
         self.generator.config = config
         image = self.generator.generate(payload)
@@ -368,7 +482,7 @@ class QRCodeApp(ctk.CTk):
                 messagebox.showerror("Logo 处理失败", str(exc))
 
         target_size = max(256, int(self.qr_size_var.get()))
-        image = image.resize((target_size, target_size), Image.NEAREST)
+        image = image.resize((target_size, target_size), Image.Resampling.NEAREST)
 
         self.current_image = image
         self.current_payload = payload
@@ -378,7 +492,10 @@ class QRCodeApp(ctk.CTk):
     def _update_preview(self) -> None:
         if not self.current_image:
             return
-        preview = self.current_image.resize((320, 320))
+        # Resize preview to be larger (e.g., 500x500 or fit window)
+        # Using a fixed larger size for better visibility
+        preview_size = 500
+        preview = self.current_image.resize((preview_size, preview_size), Image.Resampling.NEAREST)
         self.preview_photo = ImageTk.PhotoImage(preview)
         self.preview_label.configure(image=self.preview_photo, text="")
         width, height = self.current_image.size
@@ -472,14 +589,29 @@ class QRCodeApp(ctk.CTk):
             child.destroy()
         keyword = self.history_search_var.get()
         items = self.history_manager.search(keyword) if keyword else self.history_manager.get_all()
+
+        if not items:
+             ctk.CTkLabel(self.history_container, text="暂无记录", font=NORMAL_FONT, text_color="gray").pack(pady=20)
+             return
+
         for item in items:
             label_text = self._format_template_label(item.template_type)
             frame = ctk.CTkFrame(self.history_container)
             frame.pack(fill="x", padx=5, pady=5)
-            ctk.CTkLabel(frame, text=f"[{label_text}] {item.content[:40]}").pack(side="left", padx=5)
-            ctk.CTkButton(frame, text="⭐" if item.is_favorite else "✩", width=50,
+
+            # Content preview
+            content_preview = item.content[:50] + "..." if len(item.content) > 50 else item.content
+            ctk.CTkLabel(frame, text=f"[{label_text}]", font=SMALL_FONT, text_color="gray").pack(side="left", padx=(10, 5))
+            ctk.CTkLabel(frame, text=content_preview, font=NORMAL_FONT).pack(side="left", padx=5)
+
+            # Actions
+            ctk.CTkButton(frame, text="🗑", width=30, fg_color="transparent", text_color="firebrick", hover_color=("gray90", "gray20"),
+                          command=lambda iid=item.id: self._delete_history(iid)).pack(side="right", padx=5)
+
+            fav_text = "★" if item.is_favorite else "☆"
+            fav_color = "orange" if item.is_favorite else ("gray10", "gray90")
+            ctk.CTkButton(frame, text=fav_text, width=30, fg_color="transparent", text_color=fav_color, hover_color=("gray90", "gray20"),
                           command=lambda iid=item.id: self._toggle_favorite(iid)).pack(side="right", padx=5)
-            ctk.CTkButton(frame, text="🗑 删除", width=70, command=lambda iid=item.id: self._delete_history(iid)).pack(side="right", padx=5)
 
     def _toggle_favorite(self, item_id: str) -> None:
         self.history_manager.toggle_favorite(item_id)
