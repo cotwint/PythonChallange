@@ -15,7 +15,6 @@ uv sync
 ```
 
 ### 运行
-
 ```bash
 uv run qrcode-generator
 ```
@@ -27,7 +26,6 @@ uv run pytest
 ```
 
 ### 功能
-
 -支持多类型数据模板：URL、文本、WiFi、电子名片（vCard）、邮件、短信、电话、地理信息
 -可自定义纠错等级与二维码尺寸
 -支持从文件或剪贴板解码二维码
